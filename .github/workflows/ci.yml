@@ -69,15 +69,26 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            examples/mcp-client/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
       - run: npm audit --audit-level=high
+      - name: TypeScript Model Context Protocol client
+        working-directory: examples/mcp-client
+        run: |
+          npm ci
+          npm run typecheck
+          npm run demo
   package:
     runs-on: ubuntu-latest
     steps:
