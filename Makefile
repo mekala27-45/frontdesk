@@ -20,3 +20,9 @@ check:
 measure:
 	uv run python -m scripts.measure
 
+mcp-demo:
+	uv run python -m scripts.mcp_demo
+
+mcp-serve:
+	uv run frontdesk-mcp
+

@@ -10,6 +10,7 @@ __pycache__/
 .coverage
 htmlcov/
 web/node_modules/
+examples/mcp-client/node_modules/
 web/.next/
 web/.next-showcase/
 web/out/

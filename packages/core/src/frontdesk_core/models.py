@@ -147,6 +147,28 @@ class ReminderRun(SQLModel, table=True):
     created_at: datetime = stamp()
 
 
+class ToolInvocation(SQLModel, table=True):
+    __table_args__ = (
+        UniqueConstraint(
+            "clinic_id",
+            "owner_id",
+            "conversation_id",
+            "tool_name",
+            "idempotency_key",
+        ),
+    )
+    id: str = Field(default_factory=uuid7, primary_key=True)
+    clinic_id: str = Field(foreign_key="clinic.id", index=True)
+    owner_id: str = Field(index=True)
+    conversation_id: str = Field(foreign_key="conversation.id", index=True)
+    tool_name: str = Field(index=True)
+    idempotency_key: str
+    request_hash: str
+    result_booking_id: str | None = Field(default=None, foreign_key="booking.id")
+    result_status: str
+    created_at: datetime = stamp()
+
+
 class Evidence(SQLModel, table=True):
     name: str = Field(primary_key=True)
     value: dict[str, Any] = Field(sa_column=Column(JSON))

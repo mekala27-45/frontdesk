@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from frontdesk_core.contracts import now
 from frontdesk_core.models import Booking, CalendarJob, Clinic, Provider, Slot
@@ -12,6 +12,12 @@ class Denied(ValueError):
 
 class Unavailable(ValueError):
     pass
+
+
+def _utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def scoped_slot(session: Session, clinic: str, slot_id: str) -> Slot:
@@ -61,9 +67,10 @@ def claim(
     if slot is None:
         raise Unavailable("No longer available")
     rules = session.exec(select(Clinic).where(Clinic.id == clinic)).one()
-    if slot.starts_at < now() + timedelta(
+    starts_at = _utc(slot.starts_at)
+    if starts_at < now() + timedelta(
         minutes=rules.min_notice_minutes
-    ) or slot.starts_at > now() + timedelta(days=rules.booking_horizon_days):
+    ) or starts_at > now() + timedelta(days=rules.booking_horizon_days):
         raise Unavailable("Outside booking window")
     overlap = session.exec(
         select(Slot).where(

@@ -24,6 +24,16 @@ The browser constructs the same entry/change/message JSON shape as Meta. Both ro
 
 The API uses async routes for reading webhook bodies and offloads transactional processing to a thread pool. SQLModel sessions are short-lived and never shared between threads. Every inbound event reloads its conversation from Postgres.
 
+## Model Context Protocol boundary
+
+The Model Context Protocol server is a second transport over the existing typed tool dispatch. It does not contain a second booking engine. The host process binds one clinic, owner, and conversation principal from environment variables before the server starts. Tool schemas contain no identity fields. Extra identity fields in a call cannot replace the bound principal.
+
+Read tools `check_availability` and `get_my_bookings` are exposed by default. Resources expose the scoped clinic catalog and caller bookings as application loaded context. A booking resource template resolves only bookings owned by the bound principal in the bound clinic. The `plan_booking` prompt is a user invoked template that directs catalog read, availability check, slot choice, idempotency key use, and confirmation through the write tool. Write tools `book_slot`, `reschedule_booking`, and `cancel_booking` require host opt in through `FRONTDESK_MCP_ENABLE_WRITES=1`. A resolver validates scope and asks the user to confirm through elicitation before the tool body runs. Decline and cancel outcomes make no booking change. Results are structured summaries built from scoped slot and booking rows. Cross-tenant identifiers return a generic scope denial.
+
+Each write carries a caller supplied idempotency key scoped to clinic, owner, conversation, and tool. The server stores a hash of the canonical arguments, never the raw argument set, in a `ToolInvocation` audit row. A matching retry returns the stored booking result without a second effect. Key reuse with different arguments fails. The booking mutation, calendar job, and audit row commit together. On Postgres, a transaction scoped advisory lock serializes retries with the same scoped key before the stored result check. A unique constraint remains the durable backstop, and a losing request re-reads the stored result.
+
+The demo uses fictional in-memory SQLite data to prove protocol and scope behavior without credentials. It does not prove Postgres locking. Production-shaped local runs use the same server entry point against Postgres.
+
 ## Transactions and overlap
 
 A transaction-level advisory lock serializes a clinic/caller conversation, including first creation. The message identifier has a unique constraint. Tools, conversation state, incoming audit row and outgoing work commit together.
