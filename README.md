@@ -78,6 +78,26 @@ Open the [simulator](http://localhost:3000/simulator/) or [operations console](h
 
 The default path uses the deterministic offline policy, DevTransport and NullCalendarAdapter. No Meta, model, or Google credentials are required. The simulator submits Meta-shaped payloads to the same ingestion function as the signed webhook.
 
+## Model Context Protocol slice
+
+The Model Context Protocol surface exposes `check_availability` and `get_my_bookings` by default, plus scoped resources `frontdesk://clinic/catalog`, `frontdesk://me/bookings`, and `frontdesk://me/bookings/{booking_id}`, and a `plan_booking` prompt. Write tools `book_slot`, `reschedule_booking`, and `cancel_booking` appear only when the host sets `FRONTDESK_MCP_ENABLE_WRITES=1`. All tools use the same scoped dispatch as the booking agent. Clinic, owner, and conversation identity come from the host process environment. They are not tool arguments, so model input cannot change caller scope.
+
+Run the self-contained demo with fictional in-memory data:
+
+~~~sh
+make mcp-demo
+~~~
+
+Run the TypeScript client against the same demo server over standard input and output:
+
+~~~sh
+cd examples/mcp-client
+npm ci
+npm run demo
+~~~
+
+For the Postgres-backed server, set `DATABASE_URL`, `FRONTDESK_MCP_CLINIC_ID`, `FRONTDESK_MCP_OWNER_ID`, and `FRONTDESK_MCP_CONVERSATION_ID` in the host environment, then run `make mcp-serve`. Add `FRONTDESK_MCP_ENABLE_WRITES=1` only for a client that can render confirmation elicitation. Each write requires an idempotency key. A retry with the same key and arguments returns the stored result. Reuse with different arguments fails. The booking change and audit record commit in one transaction.
+
 ## What was measured
 
 The deterministic suite passed 50 of 50 scenarios. Application statement coverage is 92.31 percent.

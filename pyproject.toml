@@ -3,7 +3,7 @@ name = "frontdesk"
 version = "0.1.0"
 description = "Fictional clinic logistics with durable, auditable tools"
 requires-python = ">=3.12,<3.13"
-dependencies = ["frontdesk-core", "frontdesk-scheduling", "frontdesk-whatsapp", "frontdesk-agent", "frontdesk-calendar", "frontdesk-api"]
+dependencies = ["frontdesk-core", "frontdesk-scheduling", "frontdesk-whatsapp", "frontdesk-agent", "frontdesk-calendar", "frontdesk-api", "frontdesk-mcp"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
@@ -15,6 +15,7 @@ frontdesk-whatsapp = { workspace = true }
 frontdesk-agent = { workspace = true }
 frontdesk-calendar = { workspace = true }
 frontdesk-api = { workspace = true }
+frontdesk-mcp = { workspace = true }
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio", "pytest-cov", "hypothesis", "testcontainers[postgres]", "ruff", "mypy", "types-requests", "pillow"]
@@ -31,7 +32,7 @@ strict = true
 ignore_missing_imports = true
 files = ["packages"]
 explicit_package_bases = true
-mypy_path = ["packages/core/src", "packages/scheduling/src", "packages/whatsapp/src", "packages/agent/src", "packages/calendar/src", "packages/api/src"]
+mypy_path = ["packages/core/src", "packages/scheduling/src", "packages/whatsapp/src", "packages/agent/src", "packages/calendar/src", "packages/api/src", "packages/mcp/src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
@@ -40,7 +41,7 @@ testpaths = ["tests"]
 markers = ["external: requires probed Docker and real Postgres"]
 
 [tool.coverage.run]
-source = ["frontdesk_core", "frontdesk_scheduling", "frontdesk_whatsapp", "frontdesk_agent", "frontdesk_calendar", "frontdesk_api"]
+source = ["frontdesk_core", "frontdesk_scheduling", "frontdesk_whatsapp", "frontdesk_agent", "frontdesk_calendar", "frontdesk_api", "frontdesk_mcp"]
 [tool.coverage.report]
 fail_under = 80
 show_missing = true
