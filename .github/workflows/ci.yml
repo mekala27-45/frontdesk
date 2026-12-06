@@ -69,9 +69,13 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      # The client example starts `uv run` with a fixed environment, so uv never
+      # writes to the cache directory of this action. Its save step then fails
+      # whenever no cache exists yet for the key.
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          enable-cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
