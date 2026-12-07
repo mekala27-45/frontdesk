@@ -20,6 +20,7 @@ No setup or login needed. Explore recorded test results, search scenarios, step 
 | Can competing requests double-book? | [Concurrency test](tests/test_scheduling.py) | [Provider and slot locks](packages/scheduling/src/frontdesk_scheduling/engine.py) |
 | What happens after a retry or restart? | [Webhook tests](tests/test_webhook.py) | [Durable conversation engine](packages/agent/src/frontdesk_agent/engine.py) |
 | Does the agent actually refuse unsafe requests? | [Scenario explorer](https://mekala27-45.github.io/frontdesk/evidence/#scenario=34-medical) | [Safety rules](packages/agent/src/frontdesk_agent/safety.py) and [deterministic scorer](redteam/score.py) |
+| Are tool calls and replies checked before anything is done or sent? | [Guardrail tests](tests/test_guardrails.py) | [Guardrail rules](packages/agent/src/frontdesk_agent/safety.py), [enforcement](packages/agent/src/frontdesk_agent/guardrails.py) and [rule list](docs/safety.md#guardrails) |
 | Can a tool cross a tenant boundary? | [Tenant isolation tests](tests/test_tenants.py) | [Scoped tool dispatch](packages/agent/src/frontdesk_agent/tools.py) |
 | Can the published numbers drift? | [Database claim gate](scripts/check_published_numbers.py) | [Public evidence exporter](scripts/showcase.py) |
 
