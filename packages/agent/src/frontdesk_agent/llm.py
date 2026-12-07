@@ -2,7 +2,7 @@
 
 import json
 import threading
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from frontdesk_core.contracts import StrictModel
 from frontdesk_core.models import Evidence
@@ -14,6 +14,12 @@ Intent = Literal["book", "reschedule", "cancel", "my bookings", "human"]
 
 class Plan(StrictModel):
     intent: Intent
+
+
+class Planner(Protocol):
+    """Any model that picks one intent from the supplied cues. The engine checks it."""
+
+    def plan(self, cues: list[Intent]) -> Plan: ...
 
 
 class BudgetExceeded(ValueError):

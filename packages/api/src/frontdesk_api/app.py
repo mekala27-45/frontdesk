@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from frontdesk_agent.engine import ingest
-from frontdesk_agent.llm import LiteLLMPolicy
+from frontdesk_agent.llm import LiteLLMPolicy, Planner
 from frontdesk_calendar.adapters import (
     CalendarAdapter,
     GoogleCalendarAdapter,
@@ -56,7 +56,7 @@ def create_app(
     db: Engine | None = None,
     transport: WhatsAppTransport | None = None,
     calendar: CalendarAdapter | None = None,
-    policy: LiteLLMPolicy | None = None,
+    policy: Planner | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     db = db or engine(settings.database_url)

@@ -3,6 +3,7 @@ import json
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
+from frontdesk_agent.guardrails import check_tool_call, log_block
 from frontdesk_agent.tools import invoke
 from frontdesk_core.contracts import ToolArgs, ToolName
 from frontdesk_core.models import (
@@ -20,6 +21,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from frontdesk_mcp.principal import Principal
+
+_WRITE_TOOLS: dict[str, ToolName] = {
+    "book_slot": "book_slot",
+    "reschedule_booking": "reschedule_booking",
+    "cancel_booking": "cancel_booking",
+}
 
 
 class ScopeDenied(PermissionError):
@@ -274,7 +281,17 @@ class BookingService:
     def booking_resource(self, booking_id: str) -> BookingSummary:
         cleaned = self._validate_id(booking_id, "booking_id")
         with self._session_factory() as session:
-            return self._summary_by_id(session, cleaned)
+            try:
+                return self._summary_by_id(session, cleaned)
+            except ScopeDenied:
+                log_block(
+                    "action",
+                    "foreign_booking",
+                    "block",
+                    self._principal.conversation_id,
+                    "booking_resource",
+                )
+                raise
 
     @staticmethod
     def _validate_id(value: str, field: str) -> str:
@@ -401,6 +418,24 @@ class BookingService:
         with self._session_factory() as session:
             if self._replay(session, tool_name, key, request_hash) is not None:
                 return None
+            name = _WRITE_TOOLS.get(tool_name)
+            if name is None:
+                raise ValueError(f"Unsupported write tool: {tool_name}")
+            # The confirmation prompt is built only for calls the dispatch rules accept.
+            try:
+                check_tool_call(
+                    session,
+                    self._principal.clinic_id,
+                    self._principal.owner_id,
+                    self._principal.conversation_id,
+                    name,
+                    ToolArgs(
+                        slot_id=arguments.get("slot_id"),
+                        booking_id=arguments.get("booking_id"),
+                    ),
+                )
+            except Denied as exc:
+                raise ScopeDenied("Resource unavailable in caller scope") from exc
             if tool_name == "book_slot":
                 slot = self._slot_preview(session, arguments["slot_id"])
                 return (
