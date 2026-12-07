@@ -13,7 +13,7 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  publish:
+  build:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     services:
@@ -27,9 +27,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U frontdesk"
           --health-interval 5s --health-timeout 5s --health-retries 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,5 +53,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/out
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
         id: deployment
