@@ -10,7 +10,7 @@ def redact(_: Any, __: str, event: MutableMapping[str, Any]) -> dict[str, Any]:
     safe = {
         key: value
         for key, value in event.items()
-        if key in {"event", "status", "id", "phone", "kind"}
+        if key in {"event", "status", "id", "phone", "kind", "stage", "reason", "outcome", "tool"}
     }
     return {
         key: re.sub(r"\d{7,15}", lambda m: "***" + m[0][-4:], str(value))

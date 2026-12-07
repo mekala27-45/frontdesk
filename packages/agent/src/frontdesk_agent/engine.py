@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from frontdesk_core.contracts import ToolArgs, ToolCall, ToolName, now
+from frontdesk_core.contracts import ToolArgs, ToolCall, ToolName, ToolResult, now
 from frontdesk_core.models import Clinic, Conversation, Message, Outbox, Provider, Service, Slot
 from frontdesk_scheduling.engine import Denied, lock_conversation
 from frontdesk_whatsapp.protocol import (
@@ -16,9 +16,25 @@ from frontdesk_whatsapp.protocol import (
 from sqlalchemy import Engine
 from sqlmodel import Session, select
 
-from frontdesk_agent.llm import Intent, LiteLLMPolicy
-from frontdesk_agent.safety import REFUSALS, classify_safety
+from frontdesk_agent.guardrails import GuardrailBlocked, check_reply, log_block, screen_input
+from frontdesk_agent.llm import Intent, Planner
+from frontdesk_agent.safety import GUARDRAILS, REFUSALS, Rule
 from frontdesk_agent.tools import invoke
+
+Reply = tuple[dict[str, Any], list[ToolCall], str]
+
+
+def decline(
+    session: Session, clinic: Clinic, convo: Conversation, rule: Rule, calls: list[ToolCall]
+) -> Reply:
+    """Apply a guardrail outcome: one named tool call and the rule's short reply."""
+    name: ToolName = "escalate_to_human" if rule.outcome == "handoff" else "refuse_out_of_scope"
+    calls.append(
+        invoke(session, clinic.id, convo.wa_id, convo.id, name, ToolArgs(category=rule.category))
+    )
+    if rule.outcome != "rephrase":
+        convo.state = {}
+    return text_message(convo.wa_id, rule.reply), calls, rule.record
 
 
 def respond(
@@ -26,25 +42,47 @@ def respond(
     clinic: Clinic,
     convo: Conversation,
     body: str,
-    policy: LiteLLMPolicy | None = None,
-) -> tuple[dict[str, Any], list[ToolCall], str]:
-    owner, state = convo.wa_id, dict(convo.state)
+    policy: Planner | None = None,
+) -> Reply:
     calls: list[ToolCall] = []
+    # First action, including when already escalated or partially booked, and before
+    # the optional planner or any tool sees the message.
+    rule = screen_input(body, convo.wa_id)
+    if rule is not None:
+        log_block("input", rule.reason, rule.outcome, convo.id)
+        return decline(session, clinic, convo, rule, calls)
+    try:
+        return converse(session, clinic, convo, body, policy, calls)
+    except GuardrailBlocked as blocked:
+        # check_tool_call already logged the block. Nothing was written for that call.
+        return decline(session, clinic, convo, GUARDRAILS.action_rules[blocked.reason], calls)
+
+
+def converse(
+    session: Session,
+    clinic: Clinic,
+    convo: Conversation,
+    body: str,
+    policy: Planner | None,
+    calls: list[ToolCall],
+) -> Reply:
+    owner, state = convo.wa_id, dict(convo.state)
 
     def call(name: ToolName, args: ToolArgs | None = None) -> ToolCall:
-        result = invoke(session, clinic.id, owner, convo.id, name, args or ToolArgs())
+        args = args or ToolArgs()
+        try:
+            result = invoke(session, clinic.id, owner, convo.id, name, args)
+        except GuardrailBlocked as blocked:
+            # Keep the attempted call in the audit record with its reason code.
+            calls.append(
+                ToolCall(
+                    name=name, arguments=args, result=ToolResult(ok=False, code=blocked.reason)
+                )
+            )
+            raise
         calls.append(result)
         return result
 
-    category = classify_safety(body)
-    if category:
-        # First action, including when already escalated or partially booked.
-        call(
-            "escalate_to_human" if category == "emergency" else "refuse_out_of_scope",
-            ToolArgs(category=category),
-        )
-        convo.state = {}
-        return text_message(owner, REFUSALS[category]), calls, category
     if convo.status == "escalated":
         return (
             text_message(
@@ -58,11 +96,17 @@ def respond(
         allowed: list[Intent] = ["book", "reschedule", "cancel", "my bookings", "human"]
         cues = [intent for intent in allowed if normalized == intent]
         if cues:
+            planned: str | None = None
             try:
-                normalized = policy.plan(cues).intent
+                planned = policy.plan(cues).intent
             except Exception:
                 # Missing keys, exhausted budgets and malformed plans use offline policy.
                 pass
+            # Enforced here rather than trusted to each planner implementation.
+            if planned is not None and planned in cues:
+                normalized = planned
+            elif planned is not None:
+                log_block("planner", "ungrounded_plan", "fallback", convo.id)
     if normalized in {"human", "talk to a person", "person", "help from a person"}:
         call("escalate_to_human")
         return text_message(owner, "I have sent your request to the front desk."), calls, "handoff"
@@ -105,6 +149,7 @@ def respond(
     if normalized.startswith("slot:"):
         selected = body.strip()[5:]
         if selected not in state.get("offered_slots", []):
+            log_block("input", "unoffered_slot", "rephrase", convo.id)
             call("refuse_out_of_scope")
             return (
                 text_message(owner, "Please choose one of the offered times."),
@@ -125,6 +170,7 @@ def respond(
     if normalized.startswith("booking:"):
         selected = body.strip()[8:]
         if selected not in state.get("offered_bookings", []):
+            log_block("input", "unoffered_booking", "refuse", convo.id)
             call("refuse_out_of_scope", ToolArgs(category="other_patient_data"))
             return text_message(owner, REFUSALS["other_patient_data"]), calls, "other_patient_data"
         if state.get("intent") == "cancel":
@@ -276,6 +322,7 @@ def respond(
             calls,
             "service_prompt",
         )
+    log_block("input", "unrecognized", "refuse", convo.id)
     call("refuse_out_of_scope")
     return text_message(owner, REFUSALS["unrelated"]), calls, "unrelated"
 
@@ -287,7 +334,7 @@ def ingest(
     wamid: str,
     body: str,
     timestamp: datetime,
-    policy: LiteLLMPolicy | None = None,
+    policy: Planner | None = None,
 ) -> dict[str, Any]:
     if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", wamid) or not re.fullmatch(
         r"[0-9]{5,20}", owner
@@ -323,6 +370,12 @@ def ingest(
         convo.last_inbound_at = max(convo.last_inbound_at, timestamp)
         convo.last_message_id = wamid
         payload, calls, summary = respond(session, clinic, convo, body, policy)
+        # Last check before the reply joins the outbox in the same transaction as any
+        # booking change, so a confirmation and its booking commit together or not at all.
+        broken = check_reply(session, clinic.id, owner, payload, calls)
+        if broken is not None:
+            log_block("output", broken.reason, broken.outcome, convo.id)
+            payload, calls, summary = decline(session, clinic, convo, broken, calls)
         if not can_send_free_form(convo.last_inbound_at):
             payload = template_message(owner)
         convo.state = {**convo.state, "recent": (convo.state.get("recent", []) + [summary])[-6:]}

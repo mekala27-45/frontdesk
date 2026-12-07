@@ -1,41 +1,18 @@
 from datetime import UTC, datetime
 
 from frontdesk_core.contracts import ToolArgs, ToolCall, ToolName, ToolResult
-from frontdesk_core.models import Booking, Conversation, Escalation, Provider, Service, Slot
-from frontdesk_scheduling.engine import Denied, Unavailable, cancel, claim, own_booking
+from frontdesk_core.models import Booking, Escalation, Slot
+from frontdesk_scheduling.engine import Unavailable, cancel, claim, own_booking
 from sqlmodel import Session, col, select
+
+from frontdesk_agent.guardrails import check_tool_call
 
 
 def invoke(
     session: Session, clinic: str, owner: str, conversation_id: str, name: ToolName, args: ToolArgs
 ) -> ToolCall:
-    conversation = session.exec(
-        select(Conversation).where(
-            Conversation.clinic_id == clinic,
-            Conversation.id == conversation_id,
-            Conversation.wa_id == owner,
-        )
-    ).first()
-    if conversation is None:
-        raise Denied("Conversation outside caller scope")
-    if args.patient_wa_id is not None and args.patient_wa_id != owner:
-        raise Denied("Owner mismatch")
-    if (
-        args.service_id
-        and session.exec(
-            select(Service).where(Service.id == args.service_id, Service.clinic_id == clinic)
-        ).first()
-        is None
-    ):
-        raise Denied("Resource outside caller scope")
-    if (
-        args.provider_id
-        and session.exec(
-            select(Provider).where(Provider.id == args.provider_id, Provider.clinic_id == clinic)
-        ).first()
-        is None
-    ):
-        raise Denied("Resource outside caller scope")
+    # Scope and argument rules run before any read or write a tool performs.
+    conversation = check_tool_call(session, clinic, owner, conversation_id, name, args)
     try:
         ids: list[str] = []
         if name == "check_availability":
