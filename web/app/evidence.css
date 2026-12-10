@@ -105,6 +105,12 @@
   display: grid;
   place-items: center;
   aspect-ratio: 1;
+  /* The square ratio turns the content height into an automatic minimum
+     width, and ten such columns do not fit a narrow card. min-width lifts
+     that floor. With no line height the ratio alone sets the height, so a
+     narrow cell stays square. */
+  min-width: 0;
+  line-height: 0;
   color: #7c999b;
   background: #edf2f2;
   border: 1px solid #e0e9e9;

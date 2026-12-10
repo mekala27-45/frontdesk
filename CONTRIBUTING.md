@@ -12,6 +12,8 @@ cd web
 npm run typecheck
 npm run build
 npm audit
+npx playwright install chromium
+npm test
 ~~~
 
 Tests start a disposable Postgres container. External tests probe Docker and name the missing dependency when unavailable; CI checks Docker before pytest so skipped integration tests cannot appear green.

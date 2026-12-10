@@ -14,6 +14,7 @@ examples/mcp-client/node_modules/
 web/.next/
 web/.next-showcase/
 web/out/
+web/test-results/
 web/*.tsbuildinfo
 artifacts/*.db
 artifacts/coverage.json
