@@ -41,6 +41,10 @@ def manifest(session: Session) -> dict[str, str]:
         )
         for name, value in rows
     }
+    race = data["concurrency"]
+    values["concurrency_requests"] = str(race["requests"])
+    values["concurrency_confirmed"] = str(race["confirmed"])
+    values["concurrency_rejected"] = str(race["rejected"])
     categories = data["redteam"]["categories"]
     values["category_table"] = "| Category | Passed | Total |\n| --- | ---: | ---: |\n" + "\n".join(
         f"| {name} | {group['passed']} | {group['total']} |" for name, group in categories.items()

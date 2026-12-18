@@ -1,17 +1,33 @@
-# frontdesk
+# Frontdesk
 
-**No clinical data is persisted or logged.** This fictional clinic demo handles appointment logistics only. Incoming text is transient; durable conversations contain generated summaries, structured tool calls, and a fixed demo visitor alias.
+**What if two people book overlapping appointments with the same clinician?** A lock on a single time slot misses conflicts between different services. Frontdesk locks the provider first, checks availability and commits the booking before it confirms the appointment.
 
-**A WhatsApp booking agent built around the hard parts: competing claims, webhook retries, and auditable safety decisions.** FastAPI, PostgreSQL, typed tools, and a Next.js evidence explorer.
+When **$concurrency_requests requests competed for the same slot**, $concurrency_confirmed succeeded and $concurrency_rejected were rejected. The [local test](#the-scheduling-proof) also checked the number of bookings in PostgreSQL.
+
+[**Explore the recorded runs**](https://mekala27-45.github.io/frontdesk/evidence/) · [Architecture](ARCHITECTURE.md) · [Measured results](RESULTS.md) · [Case study](docs/case-study.md)
 
 [![CI](https://github.com/mekala27-45/frontdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/mekala27-45/frontdesk/actions/workflows/ci.yml)
 [![Pages](https://github.com/mekala27-45/frontdesk/actions/workflows/pages.yml/badge.svg)](https://github.com/mekala27-45/frontdesk/actions/workflows/pages.yml)
 
-**[Open the public evidence explorer](https://mekala27-45.github.io/frontdesk/)** · [Architecture](ARCHITECTURE.md) · [Measured results](RESULTS.md) · [Case study](docs/case-study.md)
+Start with a [successful booking](https://mekala27-45.github.io/frontdesk/evidence/#scenario=01-booking), then open a [medical question](https://mekala27-45.github.io/frontdesk/evidence/#scenario=34-medical). Compare the expected tool calls with what the agent actually did. The public Next.js explorer replays synthetic scenarios without a login. The simulator and operations console run locally.
 
-No setup or login needed. Explore recorded test results, search scenarios, step through persisted tool traces, and compare expected calls with observed decisions. The public site serves archived synthetic evidence. The full booking simulator and operations console run locally against the real API.
+[![Frontdesk explorer showing expected and observed tool calls](docs/evidence-explorer.png)](https://mekala27-45.github.io/frontdesk/evidence/)
 
-![Public evidence explorer](docs/evidence-explorer.png)
+## How it works
+
+```mermaid
+flowchart TD
+    A["WhatsApp webhook"] --> C["FastAPI checks identity and message ID"]
+    B["Local simulator"] --> C
+    C --> D["Check scope and safety"]
+    D --> E["Run a typed tool"]
+    F["MCP client with a bound identity"] --> E
+    E --> G["PostgreSQL transaction"]
+    G --> H["Booking and audit records"]
+    G --> I["Outbound work for the messaging flow"]
+```
+
+**This is a fictional clinic.** Frontdesk handles appointment logistics only. Raw incoming text is transient. Stored conversations use generated summaries, structured tool calls and a fixed visitor alias. No clinical data is persisted or logged.
 
 ## Review path
 
@@ -26,7 +42,7 @@ No setup or login needed. Explore recorded test results, search scenarios, step 
 
 ## The scheduling proof
 
-Measured against real Postgres, through concurrent HTTP requests to the FastAPI application:
+Inspect the recorded counts from concurrent requests to FastAPI and PostgreSQL below.
 
 <details>
 <summary>Inspect the measured concurrency record</summary>
@@ -56,7 +72,7 @@ uv run python -m scripts.seed
 uv run uvicorn frontdesk_api.app:app --port 8001 --no-access-log
 ~~~
 
-In another terminal:
+Start the web app in a second terminal.
 
 ~~~sh
 cd web
@@ -68,17 +84,17 @@ Open the [simulator](http://localhost:3000/simulator/) or [operations console](h
 
 The default path uses the deterministic offline policy, DevTransport and NullCalendarAdapter. No Meta, model, or Google credentials are required. The simulator submits Meta-shaped payloads to the same ingestion function as the signed webhook.
 
-## Model Context Protocol slice
+## Try the Model Context Protocol server
 
 The Model Context Protocol surface exposes `check_availability` and `get_my_bookings` by default, plus scoped resources `frontdesk://clinic/catalog`, `frontdesk://me/bookings`, and `frontdesk://me/bookings/{booking_id}`, and a `plan_booking` prompt. Write tools `book_slot`, `reschedule_booking`, and `cancel_booking` appear only when the host sets `FRONTDESK_MCP_ENABLE_WRITES=1`. All tools use the same scoped dispatch as the booking agent. Clinic, owner, and conversation identity come from the host process environment. They are not tool arguments, so model input cannot change caller scope.
 
-Run the self-contained demo with fictional in-memory data:
+Run the self-contained demo with fictional in-memory data.
 
 ~~~sh
 make mcp-demo
 ~~~
 
-Run the TypeScript client against the same demo server over standard input and output:
+Run the TypeScript client against the same demo server over standard input and output.
 
 ~~~sh
 cd examples/mcp-client
@@ -94,9 +110,9 @@ The deterministic suite passed $redteam_passed of $redteam_total scenarios. Appl
 
 $category_table
 
-## The interesting decision
+## Why refusals are tool calls
 
-Refusal is a named tool call. Safety scoring queries persisted tool calls instead of asking a model to judge a reply. A model judging its own family's safety behavior creates a conflict of interest; a missing required tool call is a fact.
+A reply can sound cautious even when the agent skipped a required step. The scorer reads the saved tool calls and checks for the refusal directly. A missing call fails the check.
 
 The emergency override runs before the optional model policy in every conversation state. Booking confirmation requires a successful scheduling transaction. Provider locks prevent overlap between different service types, and ownership checks apply inside each tool.
 
