@@ -1,5 +1,6 @@
+import { VisitTrace } from "./visit-trace";
 import Link from "next/link";
-import { evidence, REPO, SHOWCASE, source } from "./evidence/model";
+import { scenarios, evidence, REPO, SHOWCASE, source } from "./evidence/model";
 
 export default function Home() {
   const race = evidence.concurrency;
@@ -101,6 +102,18 @@ export default function Home() {
         </div>
         <Link href="/evidence/">Inspect the evidence →</Link>
       </section>
+      <VisitTrace flows={["booking","changes","privacy"].flatMap((category) => {
+        const scenario = scenarios.find((item) => item.category === category && item.replay.length);
+        if (!scenario) return [];
+        return [{
+          id: scenario.id,
+          category,
+          turns: scenario.replay.map((turn) => ({
+            summary: turn.content_summary.replaceAll("_", " "),
+            calls: turn.tool_calls.map(({name, result}) => ({name, code: result.code})),
+          })),
+        }];
+      })} />
       <section className="portfolio-capabilities">
         <div>
           <p className="eyebrow">ENGINEERING THAT EARNS TRUST</p>

@@ -1,0 +1,23 @@
+.room{background:#e5f6ee;color:#113e39;padding:clamp(18px,4vw,54px);margin:38px 0;border-radius:32px}
+.room header{display:flex;flex-wrap:wrap;gap:22px;align-items:end;justify-content:space-between}
+.room header>div:first-child{max-width:540px}
+.room h2{font:600 clamp(27px,3vw,44px)/1.12 system-ui;letter-spacing:-.045em;margin:12px 0}
+.room p{font-size:16px;line-height:1.5;color:#315a51;margin:0}
+.room small{font:600 12px/1.5 monospace;letter-spacing:.06em;text-transform:uppercase}
+.scenarios{display:flex;flex-wrap:wrap;gap:6px}
+.room button{font:600 14px/1.4 system-ui;cursor:pointer;border:1px solid #46786a;border-radius:24px;min-height:44px;padding:10px 15px;color:#113e39;background:transparent}
+.room button:focus-visible{outline:3px solid #862a65;outline-offset:3px}
+.room button:hover{box-shadow:0 0 0 2px #46786a}
+.room button[aria-pressed=true],.room button.next{background:#113e39;color:white}
+.body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:26px;align-items:start;margin-top:30px}
+.body ol{display:grid;gap:8px;list-style:none;margin:0;padding:0}
+.body li button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;text-transform:capitalize;border-color:transparent}
+.body li button[aria-current]{background:white;border-color:#46786a}
+.body li span{display:grid;place-items:center;border-radius:50%;width:26px;height:26px;background:#c0e6d7;font-family:monospace}
+.receipt{background:white;border-radius:4px 26px 26px;padding:clamp(18px,3vw,34px);overflow-wrap:anywhere;box-shadow:0 12px 26px #144b3c0d}
+.receipt h3{font:600 27px/1.2 system-ui;letter-spacing:-.03em;text-transform:capitalize;margin:12px 0}
+.call{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:14px 0;border-block:1px dashed #98b8ad}
+.call code{color:#113e39;font-size:15px}
+.next{margin-top:24px}
+.room button:disabled{cursor:default}
+@media(max-width:740px){.body{grid-template-columns:minmax(0,1fr);gap:15px}.body li button{padding:7px}.room{border-radius:18px}}
